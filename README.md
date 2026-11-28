@@ -45,11 +45,24 @@ claude plugin marketplace add Ibrahim-dvp/claude-skills
 claude plugin install video-guide@ibrahim-skills
 ```
 
-Update later with `/plugin marketplace update ibrahim-skills`.
+To update later: `claude plugin update video-guide@ibrahim-skills` (or "Update now" in `/plugin`).
+
+### Pin a version
+
+By default the marketplace follows `main`. To stay on a release you have read, add the marketplace at its tag instead:
+
+```
+/plugin marketplace add Ibrahim-dvp/claude-skills#v2.1.0
+/plugin install video-guide@ibrahim-skills
+```
+
+Each release is a git tag. For full control, fork the repo and add your fork instead.
+
+What runs on your machine: the plugin's scripts are copied to your disk when you install it, and that copy is what runs. Nothing is downloaded and executed later. The only network call is to ElevenLabs, and only when you use a voice. Third-party marketplaces like this one don't auto-update unless you switch that on in `/plugin`.
 
 ### Requirements
 
-- Node.js 18+, then `npm i playwright` and `npx playwright install chromium` in your working folder
+- Node.js 18+, then `npm i -E playwright@1.65.1` and `npx playwright install chromium` in your working folder (the version the demo was last built and tested with)
 - `ffmpeg` and `ffprobe` on your PATH, **version 7.1 or newer** (made on 9.0; older builds use a fallback that has not been run)
 - Optional, for the voice-over: an ElevenLabs API key in `~/.elevenlabs-key` or `ELEVENLABS_API_KEY`. For anything you publish or give to a client, use a plan whose licence allows commercial use.
 

@@ -103,7 +103,7 @@ stills afterwards: a selector that matches nothing blurs nothing, and says nothi
 
 ## The run
 
-0. **Setup:** `npm i playwright`, then `npx playwright install chromium`. ffmpeg and ffprobe must be
+0. **Setup:** `npm i -E playwright@1.65.1` (tested; pin it so the run is repeatable), then `npx playwright install chromium`. ffmpeg and ffprobe must be
    on PATH. **Use ffmpeg 7.1 or newer** (developed and run on 9.0): the filter graphs are passed
    with `-/filter_complex <file>`, which older builds do not have. On an older build `assemble.js`
    falls back to `-filter_complex_script`; that path has never been run, so upgrade if it fails.

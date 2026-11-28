@@ -15,7 +15,7 @@ name in it are invented.
 
 ```sh
 cp ../../plugins/video-guide/skills/video-guide/scripts/*.js .
-npm i playwright && npx playwright install chromium
+npm i -E playwright@1.65.1 && npx playwright install chromium
 
 # Rehearsal: silent clips, no ElevenLabs key needed, no characters spent
 node make.js --scenario record.js --guide guide.json --guide-out out/acme-guide \
