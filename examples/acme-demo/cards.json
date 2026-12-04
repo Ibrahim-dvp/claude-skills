@@ -1,0 +1,16 @@
+{
+  "brand": "Acme Support",
+  "guide": "Getting started",
+  "kicker": "Chapter",
+  "of": "of",
+  "accent": "#e4572e",
+  "cards": [
+    { "id": "intro", "end": 5, "vars": { "kind": "intro", "title": "video-guide", "sub": "A Claude Code skill that records product walkthroughs", "tag": "Demo" } },
+    { "id": "ch1", "vars": { "num": 1, "total": 5, "title": "The dashboard", "sub": "What the team sees first" } },
+    { "id": "ch2", "vars": { "num": 2, "total": 5, "title": "Finding a ticket", "sub": "Search and open" } },
+    { "id": "ch3", "vars": { "num": 3, "total": 5, "title": "Replying", "sub": "Answer the customer and close the loop" } },
+    { "id": "ch4", "vars": { "num": 4, "total": 5, "title": "Personal settings", "sub": "Preferences for each person" } },
+    { "id": "ch5", "vars": { "num": 5, "total": 5, "title": "And a written guide", "sub": "Built from the same run" } },
+    { "id": "outro", "end": 4.5, "vars": { "kind": "outro", "title": "github.com/Ibrahim-dvp", "title2": "claude-skills", "sub": "/plugin marketplace add Ibrahim-dvp/claude-skills" } }
+  ]
+}

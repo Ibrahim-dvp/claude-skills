@@ -9,12 +9,13 @@ name in it are invented.
 | `record.js` | The scenario: 5 chapters written with `recorder-kit.js`. |
 | `guide.json` | Texts for the HTML guide. |
 | `narration.json` | Spoken text where it should differ from the caption. |
+| `cards.json` | The motion title cards (optional, needs HyperFrames; added in 2.2.0, not in the published demo video). |
 | `output/` | `video-guide-demo.mp4` (narrated, 1:50, 1280x720 at 50 fps), `preview.gif`, `acme-guide_EN.html`. |
 
 ## Reproduce
 
 ```sh
-cp ../../plugins/video-guide/skills/video-guide/scripts/*.js .
+cp -r ../../plugins/video-guide/skills/video-guide/scripts/*.js ../../plugins/video-guide/skills/video-guide/scripts/cards .
 npm i -E playwright@1.65.1 && npx playwright install chromium
 
 # Rehearsal: silent clips, no ElevenLabs key needed, no characters spent
@@ -24,6 +25,11 @@ node make.js --scenario record.js --guide guide.json --guide-out out/acme-guide 
 # The real thing: "Alice" (ElevenLabs premade voice); needs your own key, about 900 characters
 node make.js --scenario record.js --guide guide.json --guide-out out/acme-guide \
              --deps demo-app.html --voice Xb7hH8MSUJpSbSDYk0k2 --out out/video-guide-demo
+
+# Optional: motion title cards (HyperFrames installed in this folder, Node.js 22.19+)
+npx skills add heygen-com/hyperframes --skill hyperframes     # decline its telemetry prompt
+node make.js --scenario record.js --guide guide.json --guide-out out/acme-guide \
+             --deps demo-app.html --voice stub --size 1920x1080 --cards-spec cards.json --out out/demo-cards
 ```
 
 Run the same command again and nothing is redone. Change a caption in `record.js` and only the

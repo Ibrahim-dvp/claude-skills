@@ -11,6 +11,11 @@
 //              It is filtered noise made by ffmpeg (nothing licensed, nothing shipped): without it the
 //              gaps between two lines are digital silence, which sounds like the audio dropped out.
 //   --no-room  no room tone.
+//   --cards    a folder of motion title cards, <dir>/<card id>.mp4 (see cards/render-cards.js). Each
+//              title-card piece takes its picture from its clip instead of the recording; a card with
+//              no clip keeps the built-in card that was recorded, with a warning.
+//   --crf      quality of the final encode, lower = sharper and bigger (default 16: UI text stays
+//              crisp at 1920x1080). The pieces in between are encoded at CRF 10.
 //
 // Reads segments.json (pieces, camera log, captions, clock marks) and, when present, cues.json +
 // voice/manifest.json. Needs ffmpeg/ffprobe on PATH. Developed and run on ffmpeg 9.0; the filter
@@ -55,6 +60,10 @@ const TRANSITION = opt('--transition', 'fade');
 const ROOM = !flag('--no-room');
 const ROOM_DB = Number(opt('--room-db', -60));
 if (ROOM && !(ROOM_DB <= -30)) die(`--room-db must be -30 or lower (got "${opt('--room-db')}"): room tone is meant to be barely audible`);
+let CARDS = opt('--cards');
+if (CARDS && !fs.existsSync(CARDS)) { warn(`--cards ${CARDS}: no such folder, the recorded title cards are used`); CARDS = null; }
+const CRF = Number(opt('--crf', 16));
+if (!(CRF >= 0 && CRF <= 51)) die(`--crf must be a number from 0 to 51 (got "${opt('--crf')}")`);
 
 const ff = (args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
 const probe = (f, entries) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', entries, '-of', 'csv=p=0', f]).toString().trim();
@@ -156,9 +165,23 @@ for (const p of pieces) {
     const e = camera.expr(plan, S);
     graph = `${head},format=gbrp,zoompan=z='${e.z}':x='${e.x}':y='${e.y}':d=1:s=${OW}x${OH}:fps=${FPS},format=yuv420p[v]`;
   }
+  // A title card with a motion clip (--cards <dir>/<id>.mp4) takes its picture from the clip instead
+  // of the recording. Same frame count, so the cross-fades and the voice do not move; a clip shorter
+  // than the piece holds its last frame (the card animates in, then stays still).
+  const clip = p.card && CARDS ? `${CARDS}/${p.card}.mp4` : null;
+  p.useCard = false;
+  if (clip && !fs.existsSync(clip)) warn(`no motion clip for card "${p.card}" (${clip}): the recorded card is used`);
+  else if (clip) {
+    const [cw, ch] = probe(clip, 'stream=width,height').split(',').map(Number);
+    if (Math.abs(cw * OH - ch * OW) > Math.max(cw, OW)) warn(`card "${p.card}" is ${cw}x${ch}, not the shape of the video (${OW}x${OH}): the recorded card is used`);
+    else {
+      p.useCard = true; p.zoomed = false; p.plan = camera.plan([], { W: VW, H: VH, end: p.d });
+      graph = `[0:v]fps=${FPS},scale=${OW}:${OH}:flags=lanczos,setsar=1,tpad=stop_mode=clone:stop_duration=600,format=yuv420p[v]`;
+    }
+  }
   fs.writeFileSync('cut/piece.txt', graph);
-  ff(['-ss', (p.from / 1000).toFixed(3), '-i', T.videos[p.page], FC, 'cut/piece.txt', '-map', '[v]', '-frames:v', String(p.n),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-an', p.file]);
+  ff([...(p.useCard ? ['-i', clip] : ['-ss', (p.from / 1000).toFixed(3), '-i', T.videos[p.page]]), FC, 'cut/piece.txt', '-map', '[v]', '-frames:v', String(p.n),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-an', p.file]);
 }
 // Where each piece starts in the final video. A join eats `x` seconds: the two pieces overlap there.
 pieces.forEach((p, k) => {
@@ -300,6 +323,6 @@ g.push(`${cur}fade=t=in:d=0.35,fade=t=out:st=${q(TOTAL - 0.5)}:d=0.5[v]`);
 fs.writeFileSync('cut/final.txt', g.join(';\n'));
 const audio = hasVoice ? ['-i', 'cut/audio.wav'] : [];
 ff([...inputs, ...audio, FC, 'cut/final.txt', '-map', '[v]', ...(hasVoice ? ['-map', `${n}:a`, '-c:a', 'aac', '-b:a', '160k'] : []),
-  '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', String(q(TOTAL)), OUT]);
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', String(CRF),'-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', String(q(TOTAL)), OUT]);
 fs.writeFileSync('cut/timeline.json', JSON.stringify(timeline, null, 1));
-console.log(`${OUT}: ${q(TOTAL)} s, ${pieces.length} pieces, ${pieces.length - 1} ${XF_ASKED === 0 ? 'hard cuts' : 'cross-fades'}, ${pieces.filter((p) => p.zoomed).length} with camera moves, ${caps.length} captions (${caps.filter((c) => c.side === 'top').length} at the top), ${timeline.lines.length} spoken lines, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);
+console.log(`${OUT}: ${q(TOTAL)} s, ${pieces.length} pieces, ${pieces.length - 1} ${XF_ASKED === 0 ? 'hard cuts' : 'cross-fades'}, ${pieces.filter((p) => p.zoomed).length} with camera moves, ${caps.length} captions (${caps.filter((c) => c.side === 'top').length} at the top), ${pieces.filter((p) => p.useCard).length} motion cards, ${timeline.lines.length} spoken lines, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);

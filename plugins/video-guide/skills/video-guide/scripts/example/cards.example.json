@@ -1,0 +1,14 @@
+{
+  "brand": "Acme",
+  "guide": "Guida alla piattaforma",
+  "kicker": "Capitolo",
+  "of": "di",
+  "accent": "#e4572e",
+  "bg": "#f4f5f7",
+  "fg": "#16181d",
+  "cards": [
+    { "id": "intro", "end": 5.5, "vars": { "kind": "intro", "title": "Guida alla piattaforma", "sub": "Una prova passo per passo", "tag": "Ambiente di prova" } },
+    { "id": "ch1", "vars": { "num": 1, "total": 2, "title": "La pagina iniziale", "sub": "Cosa si vede dopo l'accesso" } },
+    { "id": "ch2", "vars": { "num": 2, "total": 2, "title": "Cercare una richiesta", "sub": "Per nome o per numero" } }
+  ]
+}

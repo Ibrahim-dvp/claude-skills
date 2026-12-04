@@ -6,6 +6,8 @@
 //     "text": { "it": { title, sub, sections: [{ "h": "...", "items": ["..."] }], stepsH, tryH, tryIntro, tries: [], backH, back, stepWord },
 //               "en": { ... } },
 //     "translate": { "en": { "<caption in the first language>": "<translation>", "<chapter name>": "<translation>" } } }
+// Optional look: "accent": "#rrggbb" (rings, numbers, links; default #e4572e) and "font": "fonts/Face.woff2"
+// (embedded, so the guide stays one file; only a face whose licence allows embedding).
 // The first language is the one the captions were recorded in. Every other language must translate
 // every caption and chapter, or the build stops and lists what is missing.
 // Images are embedded as JPEG, so the guide is ONE file that can be emailed. No HTML comments are
@@ -27,6 +29,9 @@ for (const s of steps) {
   img[s.n] = 'data:image/jpeg;base64,' + fs.readFileSync(out).toString('base64');
 }
 
+const ACC = /^#[0-9a-fA-F]{6}$/.test(conf.accent || '') ? conf.accent : '#e4572e';
+if (conf.font && !fs.existsSync(conf.font)) { console.error(`font not found: ${conf.font}`); process.exit(1); }
+const FONT = conf.font ? `@font-face{font-family:GuideFont;src:url(data:font/woff2;base64,${fs.readFileSync(conf.font).toString('base64')}) format('woff2');font-weight:100 900}` : '';
 const esc = (s) => String(s).replace(/&(?![a-z#0-9]+;)/gi, '&amp;');
 function tr(L, s) {
   if (L === base) return s;
@@ -55,14 +60,14 @@ function page(L) {
   const back = t.back ? `<h2>${t.backH}</h2><div class="box"><p>${t.back}</p></div>` : '';
   return `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(t.title)}</title>
 <style>
-:root{--acc:#e4572e;--ink:#1d232b;--mut:#5b636e;--bg:#faf8f5;--card:#fff;--line:#ebe5dd}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Segoe UI',system-ui,-apple-system,sans-serif}
+${FONT}:root{--acc:${ACC};--ink:#1d232b;--mut:#5b636e;--bg:#faf8f5;--card:#fff;--line:#ebe5dd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 GuideFont,'Segoe UI',system-ui,-apple-system,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:40px 24px 80px}
 header{border-bottom:3px solid var(--acc);padding-bottom:18px;margin-bottom:28px}
 h1{font-size:30px;margin:0 0 6px}header p{margin:0;color:var(--mut)}
 h2{font-size:22px;margin:38px 0 12px}h3{font-size:19px;margin:0 0 14px;color:var(--acc)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin:14px 0}
-ul{margin:6px 0;padding-left:20px}li{margin:5px 0}a{color:#b2401c}
+ul{margin:6px 0;padding-left:20px}li{margin:5px 0}a{color:var(--acc)}
 .chap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:22px 0}
 figure{margin:0 0 26px}figure:last-child{margin-bottom:0}
 .cap{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px;font-size:17px}

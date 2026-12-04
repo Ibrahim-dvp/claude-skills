@@ -33,6 +33,8 @@ timing and the edit with silent clips, **before spending any ElevenLabs characte
 | `--xfade 0.5` | Seconds of cross-fade at every join. `--xfade 0` gives hard cuts. |
 | `--room-db -60` `--no-room` | Room tone: very quiet filtered noise (made by ffmpeg, nothing licensed) under the whole voice track, so the gaps between lines are not dead digital silence. On by default at −60 dBFS; `--no-room` switches it off. |
 | `--music bed.mp3` `--music-db -30` | A quiet bed under the voice, ducked while it speaks. **Only a file you hold a licence for.** None is shipped. |
+| `--cards-spec cards.json` `--cards <dir>` | Motion title cards rendered with HyperFrames and laid over the recorded cards (see "Motion title cards"). Without HyperFrames: a warning, and the built-in cards stay. |
+| `--crf 16` | Quality of the final encode; lower is sharper and bigger. See "Sharpness". |
 | `--force` | Ignore the cache. |
 
 ## The files
@@ -44,8 +46,10 @@ timing and the edit with silent clips, **before spending any ElevenLabs characte
 | `overlay.js` | Injected into each page. Draws what must zoom with the page: the cursor (curved, eased glide; squish on press), the ring, spotlight and number badge, the ripple, the animated title cards. It also **blurs list rows that are not ours** (`window.__keep = [...]`) and menu items (`window.__menuKeep`), and hides counters (`window.__hideCounts`); which rows and counters is set per app, see "Privacy" below. |
 | `voice.js` | ElevenLabs text-to-speech. `--list-voices`; `--voice <id>` makes one mp3 per line, each generated with its neighbours as context so the lines flow as one voice; `--stub` makes silent rehearsal clips. Cached; `voice/ledger.json` counts the characters billed. |
 | `assemble.js` + `camera.js` | The edit: clock sync, eased zoom and pan, cross-fades at every join, captions composited on top (at the bottom, or at the top when they would cover their target), voice laid in and normalised to −16 LUFS, room tone under it. |
-| `build-guide.js` | Builds the HTML guide from `steps.json` and a `guide.json` (texts and translations). One file per language, images embedded, and it refuses to write HTML comments. |
-| `example/` | `record.example.js` (a 2-chapter scenario), `login.example.js` (saves sessions), `guide.example.json`. |
+| `build-guide.js` | Builds the HTML guide from `steps.json` and a `guide.json` (texts and translations; optional `accent` colour and `font` .woff2). One file per language, images embedded, and it refuses to write HTML comments. Font paths in `guide.json` and the kit's `captionFont` are relative to the working folder; `fontFile` in `cards.json` is relative to that file. |
+| `cards/` | `card.html` (the generic motion title-card template: intro, chapter, outro) and `render-cards.js` (renders one clip per card with HyperFrames, cached). Optional. |
+| `example/` | `record.example.js` (a 2-chapter scenario), `login.example.js` (saves sessions), `guide.example.json`, `cards.example.json`, `make-final.example.sh` (the one-command final build, a template). |
+| `ROADMAP.md` | What comes next, not done yet. |
 
 ## Writing the scenario
 
@@ -65,9 +69,24 @@ await kit.finish();
 - **`show` options:** `click`, `still` (take a guide screenshot, default true), `hold` (ms),
   `badge` (step number), `zoom` (`false` = stay wide for this step, or a number = how far in),
   `spotlight` (`false` = no dimming for this step), `ring` (a larger locator to frame, for example
-  the whole settings row, while the cursor clicks the small switch inside it).
-- **Kit options:** `zoom`, `maxZoom` (1.5), `spotlight`, `accent` (`#rrggbb`), `xfade` (ms),
-  `viewport`, `locale`, `chapterWord`, `privacy` (see below).
+  the whole settings row, while the cursor clicks the small switch inside it). The ring takes the
+  element's own corner radius: a pill stays a pill, a field stays a field.
+- **`titleCard(page, title, subtitle, ms, { card, say })`:** `card` = the id of its motion clip
+  (default `ch<N>` for `"N. Title"`, `intro` for an unnumbered card before the first chapter card,
+  `outro` after it); `say` = the spoken line when it should differ from the title.
+- **`confirmDialog(page, caption, { confirm, fallback, hold, guard })`:** a confirmation after a
+  click. An in-app dialog is shown and its confirm button (text matching the `confirm` regex) is
+  clicked on camera, after `guard` ms (default 400) so its entrance animation is over; a native
+  `window.confirm()` is accepted by your `page.on('dialog', d => d.accept())` and the caption is
+  said over the page; `fallback` is an in-page button for when there is no dialog. Same caption
+  either way, so the voice does not change when the app swaps one kind for the other.
+- **Kit options:** `zoom`, `maxZoom` (1.5), `spotlight`, `dim` (spotlight darkness, 0.18),
+  `accent` (`#rrggbb`: ring, badge, ripple, built-in cards), `xfade` (ms), `viewport`, `locale`,
+  `chapterWord`, `privacy` (see below), and the caption pill: `captionFont` (a `.woff2` to embed,
+  only one whose licence allows it), `captionBg`, `captionFg`, `captionBold` (colour of `<b>`),
+  `maxCaptionLines` (2).
+- **Captions are at most two lines.** A longer one stops the run with its text: a third line covers
+  the picture and cannot be read in time. Shorten it or split the step.
 - **Captions.** A caption sits at the bottom. When the element it describes ends up under the bar
   (a button low on the page), the edit puts that caption at the top instead; it fades in and out
   there and never moves while it is on screen. `say` captions have no target and stay at the bottom.
@@ -101,6 +120,58 @@ const kit = require('./recorder-kit')({ overlay: 'overlay.js', privacy: {
 Any key left out keeps its default; `''` or `false` switches that rule off. Always look at the
 stills afterwards: a selector that matches nothing blurs nothing, and says nothing.
 
+## Motion title cards (optional, HyperFrames)
+
+The built-in title cards are drawn in the page by `overlay.js` and always work. For more motion,
+the intro, chapter and outro cards can be **rendered as video clips** with
+[HyperFrames](https://github.com/heygen-com/hyperframes) (HeyGen, Apache-2.0: HTML + GSAP rendered
+locally by headless Chrome and ffmpeg; no account and no API key) and spliced in where the recorded
+cards were. Same length, so the cross-fades and the voice do not move.
+
+1. **Install it in the working folder only:** `npx skills add heygen-com/hyperframes --skill hyperframes`
+   (no `-g`, no `--all`). It needs **Node 22.19 or newer**. HyperFrames asks to send a usage note
+   (`hyperframes events`): **decline it**, and never run that command. `render-cards.js` runs the
+   CLI with `DO_NOT_TRACK=1` and HyperFrames' own telemetry, update-check and auto-install switches
+   off. Nothing from HyperFrames is copied into this skill.
+2. **Write `cards.json`** (see `example/cards.example.json`): one entry per card, its id matching
+   the scenario's title card (`intro`, `ch1`, `ch2`, ..., `outro`, or the `card` option), its text,
+   and the look: `brand`, `guide`, `kicker` / `of` (the words of "Chapter 2 of 5"), `accent`, `bg`,
+   `fg` (and `surface`, `muted`, `hair`), `fontFile` (a `.woff2` you may embed). The template is
+   `cards/card.html`; point `template` at your own copy to change the design.
+3. **Build:** add `--cards-spec cards.json` to `make.js`. It renders the clips into `.make/cards`
+   (about 25 s each, cached per card; set `cliVersion` to pin the HyperFrames release, or delete
+   `.make/cards` after upgrading it), then the edit uses them. Without a `fontFile` the cards use
+   HyperFrames' bundled Inter, so they look the same on every machine. A card without a clip, or with a
+   clip of another shape, keeps the recorded card, with a warning.
+
+The template loads GSAP from jsDelivr (a pinned version) at render time, and the first run fetches
+the HyperFrames CLI from npm: both are network calls, unlike the rest of the pipeline.
+Look at one frame of every card (`ffmpeg -ss 3 -i .make/cards/ch1.mp4 -frames:v 1 f.png`) before
+using them: a long title wraps differently in another language.
+
+## Sharpness
+
+- Record at the default 1280x720 viewport (the kit captures it at 2x) and export with
+  `--size 1920x1080`: the zoom has real pixels to land on, and the cards are drawn at 1080p.
+- `assemble.js` encodes the pieces at CRF 10 and the final file at CRF 16, preset `slow`
+  (2.1.0 used CRF 21, `medium`): small UI text stays crisp through the zooms and fades. `--crf 18`
+  makes a smaller file if size matters more. A 1:52 video at 1920x1080 50 fps measured 19.8 MB.
+
+## Deliverables: names and languages
+
+- **Name the files** `<Client>_<Product>_<Guide>_<LANG>.mp4` and `.html` (for example
+  `Acme_Support_Agent-guide_IT.mp4`), plain ASCII, so they sort together and survive any mail or
+  drive. One video per audience language.
+- **The video speaks the audience's language.** The HTML guide comes in the same language, plus a
+  **reviewer-language twin** (for example `_EN.html` for the person who approves it before it goes
+  out), built from the same run by `guide.json`'s `translate` block. Same screenshots, same order.
+- **One command for the final build:** `example/make-final.example.sh` is a template that builds the
+  app, starts it with a mail catcher (so sign-in links and notifications stay local), refreshes the
+  sessions, records guide A then guide B, names the outputs and stops everything it started, by PID.
+  `STUB=1` makes a silent rehearsal into another folder, `SKIP_BUILD=1` reuses the last build,
+  `ONLY=A` or `ONLY=B` records one guide. Two guides never record in parallel: they share the
+  working folder's files.
+
 ## The run
 
 0. **Setup:** `npm i -E playwright@1.65.1` (tested; pin it so the run is repeatable), then `npx playwright install chromium`. ffmpeg and ffprobe must be
@@ -116,8 +187,11 @@ stills afterwards: a selector that matches nothing blurs nothing, and says nothi
    it, fix the wording and the pacing. Add pronunciation fixes or extra words as `narration.json`:
    `{ "<caption text>": "<what to say>" }`.
 4. **Voice:** put the ElevenLabs key in `~/.elevenlabs-key` or `ELEVENLABS_API_KEY`; it is never
-   printed. Run `node voice.js --list-voices` and choose a native voice for the language.
-5. **Make it:** `node make.js --scenario record.js --guide guide.json --voice <id> --out out/name`.
+   printed. Run `node voice.js --plan` (the plan must allow commercial use), then
+   `node voice.js --list-voices` and choose a native voice for the language. Check a sample with
+   `--transcribe` before the full run (see the traps below).
+5. **Make it:** `node make.js --scenario record.js --guide guide.json --voice <id> --size 1920x1080 --out out/name`
+   (add `--cards-spec cards.json` for motion cards).
    A warning that a line "runs past the end of its piece" or "starts before the previous one ended"
    means the scenario bypassed the kit's waits: fix the scenario, do not ship it. A warning that the
    page "is recorded at 1x" means the browser was started with `chromium.launch`: use `kit.launch`.
@@ -164,9 +238,28 @@ The steps can still be run one at a time: `VG_DRY=1 node record.js`, `node voice
 - **`getByText('Dettagli')` also matches "Dettaglio".** Use `{ exact: true }`.
 - **Accents and `…` get mangled through `python -c` or stdin.** Edit the scripts with the editor tool.
 - **ffmpeg 8 removed `-filter_complex_script` and `-vsync`.** The scripts use `-/filter_complex <file>` (ffmpeg 7.1+) and fall back to the old flag only on older builds.
-- **ElevenLabs:** a client-facing video needs a plan with a **commercial licence**. Check the plan.
+- **ElevenLabs:** a client-facing video needs a plan with a **commercial licence**. Check it with
+  `node voice.js --plan` (prints the tier and the character counts only); the free tier has none.
+- **Hear a sample before paying for the whole run.** Make one or two lines with the chosen voice,
+  then `node voice.js --transcribe sample.mp3 --lang <iso> --expect "<the text>"`: speech-to-text
+  shows words the voice **said twice** and expected words it did not say, which is usually a
+  **brand or product name it mispronounced**. Fix those with `narration.json` (spell it the way it
+  is said) and listen again.
+- **An autosaving form fights a Save click.** When a form saves on its own about a second after a
+  change, pressing its Save button on top can raise a conflict warning ("changed in another
+  window"). Wait for the autosave (about 1.5 s after the last change), and press Save only if the
+  button is still there.
+- **In-app confirm dialogs ignore early clicks.** Many dialogs guard against clicks during their
+  entrance animation. Wait at least 300 ms after the dialog is visible before clicking
+  (`kit.confirmDialog` waits 400 ms).
+- **Native `window.confirm()` is not in the page.** There is no element to locate or film: accept it
+  with `page.on('dialog', d => d.accept())` before the click and say the caption over the page. An
+  in-app dialog is a real element (`[role=dialog]`, `[role=alertdialog]`, `dialog[open]`).
+  `kit.confirmDialog` handles both, so the scenario survives the app switching from one to the other.
+- **Long captions.** A caption that wraps to three lines stops the run: shorten it.
 
 ## Hosting
 
-The mp4 is about 6–8 MB for 2 minutes at 1280x720, 50 fps. That is small enough to attach to an
-email. Otherwise share a Drive link.
+The mp4 measured 19.8 MB for 1:52 at 1920x1080, 50 fps, CRF 16 (about 6–8 MB at 1280x720 and
+the old CRF 21). That is close to the attachment limit of most mail services: share a Drive link,
+or use `--crf 18` / `--size 1280x720` for a file that must be attached.

@@ -32,13 +32,18 @@ module.exports = function recorderKit({
   // What overlay.js blurs and hides when the scenario sets window.__keep / window.__hideCounts.
   // These defaults fit one app; give your own CSS selectors for yours (see SKILL.md, "Privacy").
   privacy = {},       // { rows, rowBox, counts, hide, mainNumbers }
+  dim = 0.18,         // spotlight: how dark the rest of the screen gets (0 to 0.6)
+  // The caption pill (composited by assemble.js). captionFont: a .woff2 to embed (the app's own
+  // face, if its licence allows); empty = the system UI font. maxCaptionLines: longer captions stop
+  // the run, because a third line covers the picture and cannot be read in time.
+  captionFont = '', captionBg = 'rgba(17,21,29,.92)', captionFg = '#ffffff', captionBold = '#ffc2a3', maxCaptionLines = 2,
 } = {}) {
   const env = process.env;
   if (env.VG_ZOOM === '0') zoom = false;
   if (env.VG_SPOTLIGHT === '0') spotlight = false;
   const DRY = env.VG_DRY === '1';
   const BREATH = 450; // silence left after a spoken line before the next thing happens
-  const OVER = `window.__gOpts=${JSON.stringify({ accent, spotlight, privacy })};` + fs.readFileSync(overlay, 'utf8');
+  const OVER = `window.__gOpts=${JSON.stringify({ accent, spotlight, privacy, dim })};` + fs.readFileSync(overlay, 'utf8');
   const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
   const pace = (ms) => (DRY ? Math.min(ms, 40) : ms); // presentational waits collapse on a dry pass
   const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -63,6 +68,7 @@ module.exports = function recorderKit({
   let camHome = 0;       // wall clock: the camera is back to the full frame
   let capPage = null;
   let camPage = null;     // the page the camera is zoomed on
+  let chapterCards = 0;   // numbered title cards so far: an unnumbered card is "intro" before them, "outro" after
 
   fs.mkdirSync('shots', { recursive: true });
   fs.mkdirSync('caps', { recursive: true });
@@ -136,17 +142,25 @@ module.exports = function recorderKit({
 
   // Captions are rendered once to a transparent PNG at 2x; assemble.js fades and slides them in.
   async function renderCap(browser, html) {
-    const file = `caps/${crypto.createHash('sha1').update(`${accent}|${viewport.width}|${html}`).digest('hex').slice(0, 16)}.png`;
+    const fontData = captionFont && fs.existsSync(captionFont) ? fs.readFileSync(captionFont) : null;
+    if (captionFont && !fontData) throw new Error(`captionFont not found: ${captionFont}`);
+    const style = [accent, viewport.width, captionBg, captionFg, captionBold, maxCaptionLines, fontData ? crypto.createHash('sha1').update(fontData).digest('hex') : ''].join('|');
+    const file = `caps/${crypto.createHash('sha1').update(`v2|${style}|${html}`).digest('hex').slice(0, 16)}.png`;
     if (fs.existsSync(file)) return file;
     if (!capPage) {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
       capPage = await ctx.newPage();
-      await capPage.setContent(`<style>html,body{margin:0;background:transparent}
+      const face = fontData ? `@font-face{font-family:CapFont;src:url(data:font/woff2;base64,${fontData.toString('base64')}) format('woff2');font-weight:100 900}` : '';
+      // The transparent margin around the pill (#w padding) must stay 10/26/26 px: assemble.js reads it as PAD.
+      await capPage.setContent(`<style>${face}html,body{margin:0;background:transparent}
         #w{display:inline-block;padding:10px 26px 26px}
-        #c{max-width:${Math.round(viewport.width * 0.76)}px;box-sizing:border-box;background:rgba(17,21,29,.9);color:#fff;font:500 21px/1.38 system-ui,'Segoe UI',sans-serif;padding:13px 24px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(0,0,0,.3);text-align:center}
-        #c b{color:#ffb38a;font-weight:700}</style><div id="w"><div id="c"></div></div>`);
+        #c{max-width:${Math.round(viewport.width * 0.72)}px;box-sizing:border-box;background:${captionBg};color:${captionFg};font:500 21px/1.42 CapFont,system-ui,'Segoe UI',sans-serif;letter-spacing:-.003em;padding:12px 28px 13px;border-radius:16px;border:1px solid rgba(255,255,255,.08);box-shadow:0 1px 2px rgba(0,0,0,.18),0 10px 28px rgba(0,0,0,.28);text-align:center;text-wrap:balance}
+        #c b{color:${captionBold};font-weight:650}</style><div id="w"><div id="c"></div></div>`);
+      await capPage.evaluate(() => document.fonts.ready);
     }
     await capPage.evaluate((h) => { document.getElementById('c').innerHTML = h; }, html);
+    const lines = await capPage.evaluate(() => { const c = document.getElementById('c'); const st = getComputedStyle(c); return Math.round((c.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom)) / parseFloat(st.lineHeight)); });
+    if (lines > maxCaptionLines) throw new Error(`caption runs to ${lines} lines (max ${maxCaptionLines}): shorten it, or split it in two steps: ${plain(html)}`);
     await capPage.locator('#w').screenshot({ path: file, omitBackground: true });
     return file;
   }
@@ -180,8 +194,11 @@ module.exports = function recorderKit({
   }
 
   // Full-screen chapter card. Inside a segment it becomes its own piece, so the edit cross-fades
-  // into it and out of it instead of cutting.
-  async function titleCard(page, h, p, ms = 3000) {
+  // into it and out of it instead of cutting. The piece is tagged with a card id, so assemble.js
+  // --cards can lay a pre-rendered motion clip (<dir>/<id>.mp4) over it: "ch<N>" for "N. Title",
+  // "intro" for an unnumbered card before the first chapter card, "outro" after it.
+  // Options: card (another id), say (the spoken line, when it should differ from the title).
+  async function titleCard(page, h, p, ms = 3000, { card, say: spoken } = {}) {
     const name = nameOf(page);
     const on = live(name);
     await settle();
@@ -189,9 +206,10 @@ module.exports = function recorderKit({
     const m = h.match(/^(\d+)\. (.*)$/);
     await g(page, 'title', m ? m[2] : h, p, m ? `${chapterWord} ${m[1]}` : '');
     await sleep(120); // painted before the piece starts
-    if (on) segStart(name);
+    if (m) chapterCards += 1;
+    if (on) { segStart(name); cur.card = card || (m ? `ch${m[1]}` : chapterCards ? 'outro' : 'intro'); }
     const t0 = Date.now();
-    const v = await cue(page, plain(h.replace(/^(\d+)\. /, `${chapterWord} $1: `)));
+    const v = await cue(page, spoken || plain(h.replace(/^(\d+)\. /, `${chapterWord} $1: `)));
     await sleep(pace(Math.max(t0 + ms, Date.now() + v + BREATH) - Date.now()));
     await settle();
     if (on) segEnd();
@@ -250,7 +268,9 @@ module.exports = function recorderKit({
     await sleep(pace(140));
     bb = (await el.boundingBox()) || bb; // a hover style may have resized it
     rb = ring ? (await framed.boundingBox()) || rb : bb;
-    await g(page, 'ring', rb.x, rb.y, rb.width, rb.height, badge || null, spot);
+    // the ring follows the element's own corner radius: a pill stays a pill, a field stays a field
+    const radius = await framed.evaluate((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0).catch(() => 0);
+    await g(page, 'ring', rb.x, rb.y, rb.width, rb.height, badge || null, spot, radius);
     const v = await caption(page, text, rb);
     if (v) hold = Math.max(hold, v + BREATH);
     await sleep(DRY ? 560 : 900); // the ring has finished moving before the still
@@ -321,5 +341,36 @@ module.exports = function recorderKit({
     log('done', steps.length, 'stills', segments.length, 'pieces', spoken.size, 'spoken lines', DRY ? '(dry pass, no video)' : '');
   }
 
-  return { launch, openPage, segStart, segEnd, setChapter, g, caption, say, titleCard, cut, shot, show, scroll, typeSlow, finish, sleep, log, pages, dry: DRY };
+  // A confirmation after a click, whichever way the app asks for it:
+  //   - an in-app dialog (role dialog / alertdialog, or <dialog open>): shown on camera, and its
+  //     confirm button (text matching `confirm`, else the dialog's last button) is clicked;
+  //   - the browser's own confirm(): accepted by the scenario's page.on('dialog', d => d.accept())
+  //     during the click, so the caption is said over the page instead;
+  //   - `fallback`: an in-page button to use when there is no dialog at all.
+  // Same caption either way, so the voice lines do not change when the app swaps one for the other.
+  // In-app dialogs often ignore clicks during their entrance animation (a click guard): `guard` ms
+  // are waited after the dialog is visible, before the camera moves and the click lands.
+  async function confirmDialog(page, text, { confirm = /confirm|^\s*(ok|yes)\b|save|send/i, fallback, hold = 1500, guard = 400 } = {}) {
+    const dlg = page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible, dialog[open]').first();
+    const seen = await dlg.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false);
+    if (seen) {
+      await sleep(Math.max(300, guard));
+      const btns = dlg.getByRole('button').filter({ hasText: confirm });
+      const btn = (await btns.count()) ? btns.last() : dlg.getByRole('button').last();
+      await show(page, btn, text, { click: true, hold });
+      await dlg.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      return 'dialog';
+    }
+    if (fallback && (await fallback.count()) && (await fallback.first().isVisible())) {
+      await show(page, fallback, text, { click: true, hold });
+      return 'page';
+    }
+    // Nothing on the page: either a native confirm() already accepted by the scenario's 'dialog'
+    // handler, or an in-app dialog that never came. Say so, the two look the same from here.
+    log(`confirmDialog: no dialog on the page (native confirm() accepted, or none appeared): ${plain(text)}`);
+    await say(page, text, 2600);
+    return 'native';
+  }
+
+  return { launch, openPage, segStart, segEnd, setChapter, g, caption, say, titleCard, cut, shot, show, scroll, typeSlow, confirmDialog, finish, sleep, log, pages, dry: DRY };
 };

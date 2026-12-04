@@ -22,7 +22,10 @@
 //   --deps a.html,b.json  extra files the scenario reads: a change in one re-records
 //   --no-zoom             static camera          --no-spotlight   do not dim around the highlight
 //   --fps N, --size WxH, --xfade S, --transition NAME, --music FILE, --music-db N,
-//   --room-db N, --no-room   passed to assemble.js (see its header)
+//   --room-db N, --no-room, --crf N   passed to assemble.js (see its header)
+//   --cards-spec cards.json  render motion title cards with HyperFrames first (cards/render-cards.js);
+//                         without HyperFrames it warns and the built-in cards are used
+//   --cards <dir>         where the card clips are (default .make/cards with --cards-spec)
 //   --force               ignore the cache
 const fs = require('fs');
 const path = require('path');
@@ -40,9 +43,13 @@ const guideOut = opt('--guide-out', `${out}-guide`);
 const voice = opt('--voice');
 const deps = (opt('--deps', '') || '').split(',').filter(Boolean);
 const pass = [
-  ...['--fps', '--size', '--xfade', '--transition', '--music', '--music-db', '--room-db'].flatMap((n) => (opt(n) !== undefined ? [n, opt(n)] : [])),
+  ...['--fps', '--size', '--xfade', '--transition', '--music', '--music-db', '--room-db', '--crf'].flatMap((n) => (opt(n) !== undefined ? [n, opt(n)] : [])),
   ...['--no-zoom', '--no-room'].filter(flag),
 ];
+const cardsSpec = opt('--cards-spec');
+const cardsDir = opt('--cards', cardsSpec ? '.make/cards' : undefined);
+if (cardsSpec && !fs.existsSync(cardsSpec)) { console.error(`cards spec not found: ${cardsSpec}`); process.exit(1); }
+if (cardsDir) pass.push('--cards', cardsDir);
 if (!fs.existsSync(scenario)) { console.error(`scenario not found: ${scenario}`); process.exit(1); }
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.mkdirSync(path.dirname(guideOut), { recursive: true });
@@ -75,7 +82,8 @@ const step = (name, key, outputs, fn) => {
 
 const looks = { VG_ZOOM: flag('--no-zoom') ? '0' : '1', VG_SPOTLIGHT: flag('--no-spotlight') ? '0' : '1' };
 const base = hash(file(scenario), file(here('recorder-kit.js')), file(here('overlay.js')), ...deps.map(file), JSON.stringify(looks));
-const guideKey = () => hash(file(guide), file(here('build-guide.js')), file('steps.json'));
+const guideFont = () => { try { return JSON.parse(fs.readFileSync(guide, 'utf8')).font || ''; } catch { return ''; } };
+const guideKey = () => hash(file(guide), file(here('build-guide.js')), file('steps.json'), ...(guideFont() ? [file(guideFont())] : []));
 const buildGuide = (label) => run(label, here('build-guide.js'), [guide, guideOut]);
 
 let voiceKey = 'silent';
@@ -95,8 +103,12 @@ step('record', recKey, ['segments.json', 'steps.json'], () => {
   const t = JSON.parse(fs.readFileSync('segments.json', 'utf8'));
   for (const v of Object.values(t.videos)) if (!fs.existsSync(v)) { console.error(`recording missing: ${v}`); process.exit(1); }
 });
+// The motion cards are rendered by render-cards.js, which has its own per-card cache, so it always runs.
+if (cardsSpec) run('cards (HyperFrames)', here('cards/render-cards.js'), [cardsSpec, cardsDir]);
+// The card clips are inputs of the edit: a re-rendered card must re-assemble.
+const cardFiles = cardsDir && fs.existsSync(cardsDir) ? fs.readdirSync(cardsDir).filter((f) => f.endsWith('.mp4')).sort().map((f) => file(path.join(cardsDir, f))) : [];
 const mp4 = `${out}.mp4`;
-step('assemble', hash(recKey, file(here('assemble.js')), file(here('camera.js')), JSON.stringify(pass), mp4), [mp4], () => {
+step('assemble', hash(recKey, file(here('assemble.js')), file(here('camera.js')), ...cardFiles, JSON.stringify(pass), mp4), [mp4], () => {
   run('assemble', here('assemble.js'), [mp4, ...pass]);
 });
 if (guide) {

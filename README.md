@@ -15,7 +15,8 @@ Ask Claude *"make a video guide of our app"*. It writes a Playwright scenario, r
    - a cursor that glides along a curved path, really hovers the element (the app's own hover styles show) and squishes when it clicks;
    - a soft highlight ring with a step number, and a spotlight that dims the rest of the screen;
    - captions that fade and slide in, are never cropped by the zoom, and move to the top when they would cover the button they describe;
-   - animated chapter title cards, with **cross-fades** instead of hard cuts;
+   - animated chapter title cards, with **cross-fades** instead of hard cuts, and optional **motion
+     cards** (intro, chapters, outro) rendered with [HyperFrames](https://github.com/heygen-com/hyperframes) in your own colours;
    - optional **AI voice-over** ([ElevenLabs](https://elevenlabs.io)) that sounds like one continuous take: each line is generated with its neighbours as context, no step ends before its sentence has, the track is normalised to −16 LUFS, and a very quiet room tone fills the gaps between lines.
 2. **An illustrated step-by-step guide.** It is a single HTML file with every screenshot embedded and the click target circled and numbered, ready to email. It can come in several languages from one recording.
 
@@ -52,18 +53,19 @@ To update later: `claude plugin update video-guide@ibrahim-skills` (or "Update n
 By default the marketplace follows `main`. To stay on a release you have read, add the marketplace at its tag instead:
 
 ```
-/plugin marketplace add Ibrahim-dvp/claude-skills#v2.1.0
+/plugin marketplace add Ibrahim-dvp/claude-skills#v2.2.0
 /plugin install video-guide@ibrahim-skills
 ```
 
 Each release is a git tag. For full control, fork the repo and add your fork instead.
 
-What runs on your machine: the plugin's scripts are copied to your disk when you install it, and that copy is what runs. Nothing is downloaded and executed later. The only network call is to ElevenLabs, and only when you use a voice. Third-party marketplaces like this one don't auto-update unless you switch that on in `/plugin`.
+What runs on your machine: the plugin's scripts are copied to your disk when you install it, and that copy is what runs. The plugin downloads nothing to execute later. Its only network call is to ElevenLabs, and only when you use a voice. The optional motion cards are the exception, and only if you install HyperFrames yourself: npx fetches the HyperFrames CLI from npm, and the card template loads GSAP from jsDelivr while it renders. Third-party marketplaces like this one don't auto-update unless you switch that on in `/plugin`.
 
 ### Requirements
 
 - Node.js 18+, then `npm i -E playwright@1.65.1` and `npx playwright install chromium` in your working folder (the version the demo was last built and tested with)
 - `ffmpeg` and `ffprobe` on your PATH, **version 7.1 or newer** (made on 9.0; older builds use a fallback that has not been run)
+- Optional, for the motion title cards: [HyperFrames](https://github.com/heygen-com/hyperframes), installed in your working folder with `npx skills add heygen-com/hyperframes --skill hyperframes` (Node.js 22.19+). Decline its usage-telemetry prompt. Without it, the built-in cards are used.
 - Optional, for the voice-over: an ElevenLabs API key in `~/.elevenlabs-key` or `ELEVENLABS_API_KEY`. For anything you publish or give to a client, use a plan whose licence allows commercial use.
 
 ### One command
@@ -77,13 +79,14 @@ node make.js --scenario record.js --guide guide.json --voice <voice id> --out ou
 | dry pass | The scenario runs fast, without video, to collect the spoken lines and the stills. |
 | voice | One clip per line, cached. `--voice stub` makes silent clips, to rehearse for free. |
 | record | The scenario runs for real, at 2x resolution; every step waits for its line. |
+| cards | Optional (`--cards-spec cards.json`): motion title cards rendered with HyperFrames. |
 | assemble | Zoom and pan, cross-fades, captions, voice, loudness. Writes `<out>.mp4`. |
 | guide | Writes `<out>-guide_EN.html` (one file per language). |
 
 Every step is cached on its inputs, so a second run only redoes what changed. Options:
 `--no-zoom` (static camera), `--no-spotlight` (no dimming), `--size 1920x1080` (must keep the
 recording's 16:9 shape; another shape is refused, not stretched), `--fps 50`, `--xfade 0.5`
-(`0` = hard cuts), `--no-room` or `--room-db -60` (the room tone under the voice), `--music bed.mp3`
+(`0` = hard cuts), `--crf 16` (final quality; lower is sharper), `--no-room` or `--room-db -60` (the room tone under the voice), `--music bed.mp3`
 (your own licensed file, kept very quiet and ducked under the voice; no music is shipped), `--force`.
 
 ### How it works
@@ -95,10 +98,11 @@ recording's 16:9 shape; another shape is refused, not stretched), `--fps 50`, `-
 | `overlay.js` | Injected into each page. Draws the cursor, ring, spotlight, badge, ripple and title cards, and blurs data that isn't part of the demo (selectors set with the kit's `privacy` option). |
 | `voice.js` | ElevenLabs text-to-speech with request stitching: `--list-voices`, `--voice <id>`, `--stub`. |
 | `assemble.js`, `camera.js` | The edit, with ffmpeg: the zoom is applied after recording from the target rectangles the kit logged, as one eased curve; captions are composited on top afterwards. |
-| `build-guide.js` | The HTML guide in any number of languages, built from `guide.json`. |
-| `example/` | A two-chapter scenario, a session-saving login script, and a guide config. |
+| `build-guide.js` | The HTML guide in any number of languages, built from `guide.json`, with your accent colour and font. |
+| `cards/` | The generic motion title-card template and `render-cards.js` (HyperFrames, optional). |
+| `example/` | A two-chapter scenario, a session-saving login script, a guide config, a cards config, and a one-command final-build script to adapt. |
 
-Full instructions, the recording checklist and the known traps are in [`SKILL.md`](plugins/video-guide/skills/video-guide/SKILL.md).
+Full instructions, the recording checklist and the known traps are in [`SKILL.md`](plugins/video-guide/skills/video-guide/SKILL.md). What comes next is in [`ROADMAP.md`](plugins/video-guide/skills/video-guide/ROADMAP.md).
 
 ## Contributing
 

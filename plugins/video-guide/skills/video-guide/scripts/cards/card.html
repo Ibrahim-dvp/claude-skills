@@ -1,0 +1,180 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"kind","type":"enum","label":"Kind","default":"chapter","options":[{"value":"intro","label":"Intro"},{"value":"chapter","label":"Chapter"},{"value":"outro","label":"Outro"}]},
+    {"id":"brand","type":"string","label":"Name in the top band","default":"Acme"},
+    {"id":"guide","type":"string","label":"Guide name (chapter cards)","default":"Getting started"},
+    {"id":"kicker","type":"string","label":"Word before the chapter number","default":"Chapter"},
+    {"id":"of","type":"string","label":"Word between number and total","default":"of"},
+    {"id":"num","type":"number","label":"Chapter number","default":1,"min":0,"max":50,"step":1},
+    {"id":"total","type":"number","label":"Chapters","default":4,"min":0,"max":50,"step":1},
+    {"id":"title","type":"string","label":"Title","default":"The dashboard"},
+    {"id":"title2","type":"string","label":"Second title line (intro and outro)","default":""},
+    {"id":"sub","type":"string","label":"Subtitle","default":"What you see first"},
+    {"id":"tag","type":"string","label":"Tag above the intro title","default":""},
+    {"id":"accent","type":"color","label":"Accent","default":"#e4572e"},
+    {"id":"bg","type":"color","label":"Background","default":"#f4f5f7"},
+    {"id":"surface","type":"color","label":"Card surface","default":"#ffffff"},
+    {"id":"fg","type":"color","label":"Text","default":"#16181d"},
+    {"id":"muted","type":"color","label":"Secondary text","default":"#5d6470"},
+    {"id":"hair","type":"color","label":"Hairlines and empty progress","default":"#e3e6eb"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* render-cards.js copies the spec's "fontFile" here; without it the system UI face is used. */
+      @font-face { font-family: "CardFont"; src: url("assets/fonts/card.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+      :root { --accent: #e4572e; --bg: #f4f5f7; --surface: #ffffff; --fg: #16181d; --muted: #5d6470; --hair: #e3e6eb; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+      #root { position: relative; width: 100%; height: 100%; font-family: "CardFont", "Inter", "Segoe UI", Roboto, Arial, sans-serif; color: var(--fg); background: var(--bg); }
+      #stage { position: absolute; inset: 0; }
+
+      #band { position: absolute; left: 0; top: 0; width: 1920px; height: 120px; background: var(--accent); transform-origin: 50% 0%; }
+      #mark { position: absolute; left: 144px; top: 0; height: 120px; display: flex; align-items: center; gap: 28px; color: #fff; }
+      #mark .w { font-weight: 800; font-size: 26px; letter-spacing: 0.14em; text-transform: uppercase; }
+      #mark .s { width: 1px; height: 30px; background: rgba(255,255,255,.5); }
+      #mark .g { font-weight: 500; font-size: 24px; color: rgba(255,255,255,.82); letter-spacing: 0.01em; }
+
+      #sheet { position: absolute; left: 144px; top: 292px; width: 1632px; height: 556px; background: var(--surface); border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 18px 48px rgba(0,0,0,.10); border: 1px solid var(--hair); }
+      #num { position: absolute; left: 112px; top: 92px; font-weight: 800; font-size: 300px; line-height: 300px; letter-spacing: -0.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
+      #rule { position: absolute; left: 560px; top: 112px; width: 4px; height: 262px; background: var(--hair); border-radius: 2px; transform-origin: 50% 0%; }
+      #ctext { position: absolute; left: 640px; top: 106px; width: 900px; }
+      #kick { font-weight: 700; font-size: 26px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); margin-bottom: 26px; }
+      #ctitle { font-weight: 700; font-size: 88px; line-height: 1.06; letter-spacing: -0.025em; color: var(--fg); }
+      #csub { margin-top: 30px; font-weight: 400; font-size: 38px; line-height: 1.3; color: var(--muted); }
+      #steps { position: absolute; left: 112px; right: 112px; bottom: 64px; display: flex; gap: 12px; }
+      #steps i { display: block; flex: 1; height: 6px; border-radius: 3px; background: var(--hair); overflow: hidden; position: relative; }
+      #steps i b { position: absolute; inset: 0; background: var(--accent); transform-origin: 0% 50%; transform: scaleX(0); }
+
+      #hero { position: absolute; left: 144px; right: 144px; top: 300px; }
+      #tag { display: inline-block; font-weight: 700; font-size: 24px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent);
+        border: 2px solid var(--accent); border-radius: 999px; padding: 10px 24px 9px 26px; margin-bottom: 44px; }
+      #htitle { font-weight: 800; font-size: 132px; line-height: 1.0; letter-spacing: -0.035em; color: var(--fg); }
+      #htitle2 { font-weight: 800; font-size: 132px; line-height: 1.05; letter-spacing: -0.035em; color: var(--accent); }
+      #hline { width: 140px; height: 6px; border-radius: 3px; background: var(--accent); margin: 48px 0 36px; transform-origin: 0% 50%; }
+      #hsub { font-weight: 500; font-size: 46px; color: var(--muted); }
+      .word { display: inline-block; white-space: pre; }
+
+      #fmark { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 48px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0; }
+      .k-outro #hero { top: 380px; }
+      .k-chapter #fmark, .k-outro #fmark { display: none; }
+      .k-intro #sheet, .k-outro #sheet { display: none; }
+      .k-chapter #hero { display: none; }
+      .k-intro #mark .g, .k-intro #mark .s { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1920" data-height="1080">
+      <div id="stage" class="clip" data-start="0" data-duration="8" data-track-index="0">
+        <div id="band"></div>
+        <div id="fmark"></div>
+        <div id="mark"><span class="w" id="bname"></span><span class="s"></span><span class="g" id="gname"></span></div>
+
+        <div id="sheet">
+          <div id="num">1</div>
+          <div id="rule"></div>
+          <div id="ctext">
+            <div id="kick"></div>
+            <div id="ctitle"></div>
+            <div id="csub"></div>
+          </div>
+          <div id="steps"></div>
+        </div>
+
+        <div id="hero">
+          <div id="tag"></div>
+          <div id="htitle"></div>
+          <div id="htitle2"></div>
+          <div id="hline"></div>
+          <div id="hsub"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      const V = (window.__hyperframes && window.__hyperframes.getVariables && window.__hyperframes.getVariables()) || {};
+      const kind = V.kind || "chapter";
+      const $ = (id) => document.getElementById(id);
+      const root = $("root");
+      root.classList.add("k-" + kind);
+      const HEX = /^#[0-9a-fA-F]{6}$/;
+      for (const k of ["accent", "bg", "surface", "fg", "muted", "hair"]) {
+        if (HEX.test(V[k] || "")) document.documentElement.style.setProperty("--" + k, V[k]);
+      }
+      const words = (el, text) => {
+        el.textContent = "";
+        String(text || "").split(/(\s+)/).forEach((w) => {
+          if (!w) return;
+          const s = document.createElement("span");
+          s.className = "word";
+          s.textContent = w;
+          el.appendChild(s);
+        });
+        return el.querySelectorAll(".word");
+      };
+      $("bname").textContent = V.brand || "";
+      $("fmark").textContent = V.brand || "";
+      $("gname").textContent = V.guide || "";
+      if (!V.guide) { $("gname").style.display = "none"; document.querySelector("#mark .s").style.display = "none"; }
+
+      const tl = gsap.timeline({ paused: true });
+      const blurIn = (t, at, step) => t.length && tl.fromTo(t, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power2.out", stagger: step }, at);
+
+      if (kind === "chapter") {
+        const n = Number(V.num || 1);
+        const total = Math.max(n, Number(V.total || n));
+        $("num").textContent = String(n);
+        $("kick").textContent = (V.kicker || "Chapter") + " " + n + " " + (V.of || "of") + " " + total;
+        const tw = words($("ctitle"), V.title);
+        $("csub").textContent = V.sub || "";
+        for (let i = 1; i <= total; i++) {
+          const s = document.createElement("i");
+          const b = document.createElement("b");
+          b.id = "seg" + i;
+          s.appendChild(b);
+          $("steps").appendChild(s);
+        }
+        for (let i = 1; i < n; i++) tl.set("#seg" + i, { scaleX: 1 }, 0);
+
+        tl.fromTo("#sheet", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 0.05);
+        tl.fromTo("#num", { opacity: 0, filter: "blur(10px)", y: 24 }, { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.55, ease: "power4.out" }, 0.25);
+        tl.fromTo("#rule", { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: "expo.out" }, 0.35);
+        tl.fromTo("#kick", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 0.42);
+        tl.fromTo(tw, { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out", stagger: 0.07 }, 0.52);
+        tl.fromTo("#csub", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 0.8);
+        tl.fromTo("#seg" + n, { scaleX: 0 }, { scaleX: 1, duration: 1.1, ease: "power2.inOut" }, 0.7);
+      } else {
+        const t1 = words($("htitle"), V.title || "");
+        const t2 = words($("htitle2"), V.title2 || "");
+        $("hsub").textContent = V.sub || "";
+        $("tag").textContent = V.tag || "";
+        if (!V.tag) $("tag").style.display = "none";
+        if (!V.title2) $("htitle2").style.display = "none";
+        if (kind === "intro") {
+          tl.fromTo("#fmark", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power2.out" }, 0.1);
+          tl.to("#fmark", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power2.in" }, 0.85);
+          tl.fromTo("#band", { scaleY: 9 }, { scaleY: 1, duration: 0.85, ease: "power3.inOut" }, 0.95);
+          tl.fromTo("#mark", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power2.out" }, 1.55);
+          tl.fromTo("#tag", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 1.65);
+          blurIn(t1, 1.75, 0.08);
+          blurIn(t2, 2.0, 0.08);
+          tl.fromTo("#hline", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "expo.out" }, 2.25);
+          tl.fromTo("#hsub", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 2.35);
+        } else {
+          tl.fromTo("#mark", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0);
+          blurIn(t1, 0.25, 0.08);
+          blurIn(t2, 0.5, 0.08);
+          tl.fromTo("#hline", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "expo.out" }, 0.6);
+          tl.fromTo("#hsub", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 0.75);
+        }
+      }
+      tl.set({}, {}, 8);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

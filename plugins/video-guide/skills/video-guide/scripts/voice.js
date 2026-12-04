@@ -6,6 +6,12 @@
 //        { "<line text>": { "file": "voice/<hash>.mp3", "ms": 3120 } }
 //   node voice.js --stub                   silent clips of a realistic length, no API call and no
 //                                          characters spent: use it to rehearse timing and the edit
+//   node voice.js --plan                   the account's plan: tier, characters used / limit, status
+//                                          (a client-facing video needs a plan with a commercial licence)
+//   node voice.js --transcribe a.mp3 [--lang ita] [--expect "the text it should say"]
+//        speech-to-text of a sample (ElevenLabs Scribe; billed as audio time, not characters). Prints
+//        what was heard, words said twice in a row, and expected words that were not heard (often a
+//        brand name the voice mispronounced). Run it on one or two samples before a full voiced run.
 //
 // ONE continuous voice. Each request also carries the line before and the line after
 // (ElevenLabs "request stitching", previous_text / next_text). The model then speaks every clip
@@ -103,8 +109,42 @@ async function build(voice) {
   console.log(`manifest: ${lines.length} lines, ${chars} new characters billed (${ledger.total} in total for this folder)`);
 }
 
+async function plan() {
+  const res = await fetch(`${API}/user/subscription`, { headers: { 'xi-api-key': apiKey() } });
+  if (!res.ok) throw new Error(`subscription: HTTP ${res.status}`);
+  const j = await res.json(); // printed field by field: nothing else from the account reaches the log
+  const reset = j.next_character_count_reset_unix ? new Date(j.next_character_count_reset_unix * 1000).toISOString().slice(0, 10) : '?';
+  console.log(`tier: ${j.tier} | characters: ${j.character_count} / ${j.character_limit} | status: ${j.status} | next reset: ${reset}`);
+  if (j.tier === 'free') console.log('The free tier has no commercial licence: do not use it for a client or published video.');
+}
+
+const norm = (w) => w.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, ''); // NFD splits off accents, which are then dropped
+async function transcribe(file) {
+  if (!fs.existsSync(file)) throw new Error(`no such file: ${file}`);
+  const fd = new FormData();
+  fd.append('model_id', process.env.ELEVENLABS_STT_MODEL || 'scribe_v1');
+  if (arg('--lang')) fd.append('language_code', arg('--lang'));
+  fd.append('file', new Blob([fs.readFileSync(file)]), path.basename(file));
+  const res = await fetch(`${API}/speech-to-text`, { method: 'POST', headers: { 'xi-api-key': apiKey() }, body: fd });
+  if (!res.ok) throw new Error(`speech-to-text: HTTP ${res.status}`);
+  const j = await res.json();
+  const words = (j.words || []).filter((w) => w.type === 'word');
+  console.log(`heard: ${j.text}`);
+  const twice = words.filter((w, i) => i && norm(w.text) && norm(w.text) === norm(words[i - 1].text)).map((w) => w.text);
+  console.log(twice.length ? `said twice in a row: ${twice.join(', ')}` : 'no word said twice in a row');
+  if (words.length > 1) console.log(`pace: ${(words.length / (words[words.length - 1].end - words[0].start)).toFixed(2)} words/s`);
+  const expect = arg('--expect');
+  if (expect) {
+    const heard = new Set(words.map((w) => norm(w.text)));
+    const missing = expect.split(/\s+/).map(norm).filter((w) => w && !heard.has(w));
+    console.log(missing.length ? `expected but not heard: ${[...new Set(missing)].join(', ')}` : 'every expected word was heard');
+  }
+}
+
 (async () => {
   if (process.argv.includes('--list-voices')) return listVoices();
+  if (process.argv.includes('--plan')) return plan();
+  if (arg('--transcribe')) return transcribe(arg('--transcribe'));
   const voice = process.argv.includes('--stub') ? 'stub' : arg('--voice');
   if (!voice) throw new Error('usage: node voice.js --voice <voice_id>  (or --stub, or --list-voices)');
   return build(voice);

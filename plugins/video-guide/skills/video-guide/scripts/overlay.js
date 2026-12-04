@@ -5,8 +5,9 @@
 // rows and which counters is set by the kit's `privacy` option, see P below.
 (() => {
   if (window.top !== window || window.__g) return;
-  const O = Object.assign({ accent: '#e4572e', spotlight: true }, window.__gOpts || {});
+  const O = Object.assign({ accent: '#e4572e', spotlight: true, dim: 0.18 }, window.__gOpts || {});
   const A = O.accent;
+  const DIM = `rgba(12,16,24,${Math.min(0.6, Math.max(0, Number(O.dim) || 0))})`; // spotlight: how dark the rest of the screen gets
   // Privacy selectors. The defaults are the ones of the app this was first written for; pass your
   // own through recorderKit({ privacy: { ... } }). Nothing happens until the scenario sets
   // window.__keep (rows) or window.__hideCounts (counters).
@@ -19,20 +20,19 @@
   }, O.privacy || {});
   const css = `
   #__g_cursor{position:fixed;left:0;top:0;width:30px;height:30px;z-index:2147483647;pointer-events:none;will-change:transform}
-  #__g_cursor svg{display:block;transform-origin:6px 4px;transition:transform .11s ease-out;filter:drop-shadow(0 3px 4px rgba(0,0,0,.38))}
-  #__g_cursor.down svg{transform:scale(.8)}
-  #__g_ring{position:fixed;z-index:2147483645;pointer-events:none;border:2.5px solid ${A};border-radius:12px;opacity:0;transform:scale(1.05);
-    box-shadow:0 0 0 5px ${A}29,0 10px 34px ${A}38,0 0 0 200vmax rgba(12,16,24,0);
-    transition:left .5s cubic-bezier(.65,0,.35,1),top .5s cubic-bezier(.65,0,.35,1),width .5s cubic-bezier(.65,0,.35,1),height .5s cubic-bezier(.65,0,.35,1),opacity .35s ease,transform .45s cubic-bezier(.2,.9,.3,1.2),box-shadow .5s ease}
-  #__g_ring.jump{transition:opacity .35s ease,transform .45s cubic-bezier(.2,.9,.3,1.2),box-shadow .5s ease}
+  #__g_cursor svg{display:block;transform-origin:6px 4px;transition:transform .12s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)) drop-shadow(0 3px 6px rgba(0,0,0,.18))}
+  #__g_cursor.down svg{transform:scale(.86)}
+  #__g_ring{position:fixed;z-index:2147483645;pointer-events:none;border:2px solid ${A};border-radius:10px;opacity:0;transform:scale(1.035);
+    box-shadow:0 0 0 1.5px rgba(255,255,255,.95),0 0 0 6px ${A}1c,0 8px 26px ${A}30,0 0 0 200vmax rgba(12,16,24,0);
+    transition:left .55s cubic-bezier(.65,0,.35,1),top .55s cubic-bezier(.65,0,.35,1),width .55s cubic-bezier(.65,0,.35,1),height .55s cubic-bezier(.65,0,.35,1),border-radius .55s cubic-bezier(.65,0,.35,1),opacity .3s ease,transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s ease}
+  #__g_ring.jump{transition:opacity .3s ease,transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s ease}
   #__g_ring.on{opacity:1;transform:scale(1)}
-  #__g_ring.on.spot{box-shadow:0 0 0 5px ${A}29,0 10px 34px ${A}38,0 0 0 200vmax rgba(12,16,24,.3)}
-  #__g_badge{position:fixed;z-index:2147483646;pointer-events:none;background:${A};color:#fff;font:700 15px/30px system-ui,'Segoe UI',sans-serif;width:30px;height:30px;border-radius:50%;text-align:center;opacity:0;transform:scale(0);box-shadow:0 0 0 3px #fff,0 4px 12px rgba(0,0,0,.28)}
-  #__g_badge.on{opacity:1;transform:scale(1);animation:__g_pop .5s cubic-bezier(.2,.9,.3,1.4) both}
-  @keyframes __g_pop{0%{transform:scale(0);opacity:0}60%{transform:scale(1.18);opacity:1}100%{transform:scale(1);opacity:1}}
-  .__g_ripple{position:fixed;z-index:2147483646;pointer-events:none;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:${A}80;animation:__g_r .65s cubic-bezier(.2,.7,.3,1) forwards}
-  .__g_ripple.ring{background:none;border:2px solid ${A};animation-duration:.85s}
-  @keyframes __g_r{from{transform:scale(.4);opacity:1}to{transform:scale(4.2);opacity:0}}
+  #__g_ring.on.spot{box-shadow:0 0 0 1.5px rgba(255,255,255,.95),0 0 0 6px ${A}1c,0 8px 26px ${A}30,0 0 0 200vmax ${DIM}}
+  #__g_badge{position:fixed;z-index:2147483646;pointer-events:none;background:${A};color:#fff;font:700 14px/28px system-ui,'Segoe UI',sans-serif;width:28px;height:28px;border-radius:50%;text-align:center;opacity:0;transform:scale(.6);box-shadow:0 0 0 2px #fff,0 3px 10px rgba(0,0,0,.2);transition:opacity .25s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
+  #__g_badge.on{opacity:1;transform:scale(1)}
+  .__g_ripple{position:fixed;z-index:2147483646;pointer-events:none;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:${A}40;animation:__g_r .5s cubic-bezier(.2,.8,.2,1) forwards}
+  .__g_ripple.ring{background:none;border:1.5px solid ${A}b0;animation-duration:.6s}
+  @keyframes __g_r{from{transform:scale(.5);opacity:1}to{transform:scale(2.8);opacity:0}}
   #__g_title{position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
     background:radial-gradient(120% 90% at 50% 110%,#232c3d 0%,#141a26 55%,#0d111a 100%);color:#fff;font-family:system-ui,'Segoe UI',sans-serif}
   #__g_title.on{display:flex}
@@ -123,13 +123,15 @@
     // Press: the cursor squishes, a dot and a ring spread from the click point.
     press(x, y) {
       add(); const c = el('__g_cursor'); c.classList.add('down'); setTimeout(() => c.classList.remove('down'), 170);
-      for (const cls of ['', ' ring']) { const d = document.createElement('div'); d.className = '__g_ripple' + cls; d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 900); }
+      for (const cls of ['', ' ring']) { const d = document.createElement('div'); d.className = '__g_ripple' + cls; d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 700); }
     },
     ripple(x, y) { this.press(x, y); },
-    ring(x, y, w, h, n, spot) {
-      add(); const r = el('__g_ring'); const p = 7;
+    // `radius`: the element's own corner radius; the ring keeps the same shape, offset by its padding.
+    ring(x, y, w, h, n, spot, radius) {
+      add(); const r = el('__g_ring'); const p = 6;
       r.classList.toggle('jump', !r.classList.contains('on')); // first appearance: fade in place, do not fly in from the last target
-      Object.assign(r.style, { left: (x - p) + 'px', top: (y - p) + 'px', width: (w + 2 * p) + 'px', height: (h + 2 * p) + 'px' });
+      const rad = Math.min((radius || 0) > 0 ? radius + p : 8, (h + 2 * p) / 2);
+      Object.assign(r.style, { left: (x - p) + 'px', top: (y - p) + 'px', width: (w + 2 * p) + 'px', height: (h + 2 * p) + 'px', borderRadius: rad + 'px' });
       r.classList.toggle('spot', spot == null ? !!O.spotlight : !!spot);
       r.classList.add('on');
       const b = el('__g_badge');
